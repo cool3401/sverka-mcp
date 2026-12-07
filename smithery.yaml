@@ -1,0 +1,30 @@
+# Конфигурация MCP-сервера «Сверка» (sverka-mcp) для каталога Smithery.
+# Официальная документация: https://smithery.ai/docs (страница публикации:
+# https://smithery.ai/docs/build/publish). Актуальная модель публикации
+# Smithery (прочитана 07.12.2026): для удалённых серверов — Streamable HTTP
+# URL, для локальных stdio-серверов — MCPB-бандл (спецификация:
+# https://github.com/modelcontextprotocol/mcpb). Схема smithery.yaml
+# (startCommand/configSchema/commandFunction) из действующей документации
+# удалена — файл оставлен по прежней общепринятой схеме для инструментов,
+# которые её ещё читают; шаги публикации по актуальному пути смотрите в
+# README-MCP-SUBMIT.md в корне репозитория.
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      sverkaApiKey:
+        type: string
+        title: API-ключ Сверки
+        description: Бесплатный ключ из личного кабинета https://sverka.store/account (100 проверок в сутки).
+    required:
+      - sverkaApiKey
+  commandFunction:
+    |-
+    (config) => ({
+      command: "node",
+      args: ["build/index.js"],
+      env: {
+        SVERKA_API_KEY: config.sverkaApiKey
+      }
+    })

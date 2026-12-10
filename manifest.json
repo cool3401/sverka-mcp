@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.2",
+  "name": "sverka-mcp",
+  "display_name": "Сверка — проверка контрагентов по ИНН",
+  "version": "0.1.0",
+  "description": "MCP-сервер проверки российских компаний и ИП по ИНН: вердикт по факторам риска и данные 17 открытых реестров (ЕГРЮЛ, МСП, бухотчётность, арбитраж, санкции, ФССП, госконтракты).",
+  "long_description": "# Сверка — MCP-сервер проверки контрагентов\n\nОфициальная обёртка публичного API sverka.store. По одному ИНН инструмент check_company возвращает вердикт по факторам риска и состояние 17 открытых источников: ЕГРЮЛ/ЕГРИП, реестр МСП ФНС, бухотчётность (ГИР БО), арбитраж (КАД), ЕРКНМ, санкционные списки ООН/OFAC/Росфинмониторинга, ФССП, налоговые режимы и самозанятость, ССЧР, РНП, госконтракты ЕИС, товарные знаки, Федресурс, связи. Детали любого источника — инструментом get_source.\n\nКлюч API — бесплатный (100 проверок в сутки), выпускается в личном кабинете https://sverka.store/account. Документация API: https://sverka.store/api, страница сервера: https://sverka.store/mcp",
+  "author": {
+    "name": "Сверка",
+    "url": "https://sverka.store"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://sverka.store/mcp"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "build/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/build/index.js"
+      ],
+      "env": {
+        "SVERKA_API_KEY": "${user_config.sverka_api_key}"
+      }
+    }
+  },
+  "user_config": {
+    "sverka_api_key": {
+      "type": "string",
+      "title": "Ключ API Сверки",
+      "description": "Бесплатный ключ из личного кабинета https://sverka.store/account (раздел «API-доступ»). 100 проверок в сутки.",
+      "required": true
+    }
+  }
+}

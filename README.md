@@ -1,5 +1,8 @@
 # sverka-mcp — MCP-сервер «Сверки»
 
+[![cool3401/sverka-mcp MCP server](https://glama.ai/mcp/servers/cool3401/sverka-mcp/badges/score.svg)](https://glama.ai/mcp/servers/cool3401/sverka-mcp)
+
+> Листинг на Glama: [glama.ai/mcp/servers/cool3401/sverka-mcp](https://glama.ai/mcp/servers/cool3401/sverka-mcp) — бейдж качества и онлайн-тест через MCP Inspector появятся после индексации каталога.
 Проверка российских компаний и ИП по ИНН в ChatGPT, Claude и других
 ассистентах: вердикт по факторам риска + данные открытых государственных
 реестров (ЕГРЮЛ/ЕГРИП, реестр МСП, ГИР БО, ЕРКНМ, арбитраж, санкционные

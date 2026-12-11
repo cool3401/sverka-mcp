@@ -2,12 +2,16 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 
-// MCP-сервер «Сверки» (SV-46): проверка российских компаний по ИНН из открытых
-// реестров. Обёртка публичного API https://sverka.store/api/v1/check (SV-45),
-// ключ — бесплатный из личного кабинета sverka.store/account, 100 запросов в
-// сутки. Источники данных: ЕГРЮЛ/ЕГРИП, реестр МСП, ГИР БО, ЕРКНМ, КАД,
-// санкционные списки ООН/OFAC/Росфинмониторинга, ФССП, ЦБ, РНП, госконтракты
-// ЕИС (данные проекта «ГосЗатраты», CC BY 4.0), товарные знаки, Федресурс.
+// MCP-сервер «Сверки» (SV-46; SV-134: кэш сеанса, поиск по названию, лимиты
+// get_source, источник лицензий): проверка российских компаний по ИНН из
+// открытых реестров. Обёртка публичного API https://sverka.store (SV-45),
+// ключ — бесплатный из личного кабинета sverka.store/account, 100 запросов
+// в сутки. Источники данных: ЕГРЮЛ/ЕГРИП, реестр МСП, ГИР БО, ЕРКНМ, КАД,
+// лицензии ведомств, санкционные списки ООН/OFAC/Росфинмониторинга, ФССП,
+// ЦБ, РНП, госконтракты ЕИС (данные проекта «ГосЗатраты», CC BY 4.0),
+// товарные знаки, Федресурс.
+
+import { ReportCache, truncateSourcePayload } from "./util.js";
 
 const API_BASE = (process.env.SVERKA_API_BASE ?? "https://sverka.store").replace(/\/$/, "");
 const API_KEY = process.env.SVERKA_API_KEY?.trim() ?? "";
@@ -29,6 +33,7 @@ const SOURCE_KEYS = [
   "rnp",
   "eis",
   "egrul",
+  "licenses",
   "pbRelations",
 ] as const;
 
@@ -49,9 +54,18 @@ interface ApiReport {
   sources: Record<string, ApiSourceResult>;
 }
 
+// Кэш проверки в сеансе (SV-134): check_company + get_source по одной
+// компании = одно списание квоты вместо одного на каждый инструмент.
+// Случайный ИНН другого пользователя в общий кэш не попадает — кэш живёт
+// только внутри этого stdio-процесса.
+const REPORT_CACHE_TTL_MS = 10 * 60 * 1000;
+const reportCache = new ReportCache<ApiReport>(REPORT_CACHE_TTL_MS, 50);
+
 async function callCheckApi(
   inn: string,
 ): Promise<{ ok: true; report: ApiReport } | { ok: false; error: string }> {
+  const cached = reportCache.get(inn);
+  if (cached) return { ok: true, report: cached };
   if (!API_KEY) {
     return {
       ok: false,
@@ -75,6 +89,7 @@ async function callCheckApi(
   if (!response.ok) {
     return { ok: false, error: payload.error ?? `API ответил HTTP ${response.status}.` };
   }
+  reportCache.set(inn, payload);
   return { ok: true, report: payload };
 }
 
@@ -146,20 +161,82 @@ function createServer(): McpServer {
     "get_source",
     {
       description:
-        "Полные данные одного источника по ИНН из проверки check_company: факт целиком в JSON (например, периоды бухотчётности, список арбитражных дел или контрактов).",
+        "Полные данные одного источника по ИНН из проверки check_company: факт целиком в JSON (например, периоды бухотчётности, список арбитражных дел или контрактов). Не расходует квоту повторно для недавней проверки того же ИНН.",
       inputSchema: z.object({
         inn: z.string().regex(/^\d{10,12}$/).describe("ИНН организации или ИП"),
         source: z.enum(SOURCE_KEYS).describe("Какой источник выдать целиком"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Срезать длинные списки (дела, контракты, производства) до топ-N записей — бережёт контекст диалога"),
       }),
     },
-    async ({ inn, source }) => {
+    async ({ inn, source, limit }) => {
       const result = await callCheckApi(inn);
       if (!result.ok) return errorText(result.error);
       const payload = result.report.sources[source];
       if (!payload) {
         return errorText(`Источник ${source} в отчёте по этому ИНН отсутствует.`);
       }
-      return textContent(JSON.stringify(payload, null, 1));
+      if (!limit) return textContent(JSON.stringify(payload, null, 1));
+      const outcome = truncateSourcePayload(payload, limit);
+      const suffix = outcome.truncatedArrays > 0 ? `\n\n(длинные списки срезаны до ${limit} записей; полный JSON — тем же инструментом без limit)` : "";
+      return textContent(JSON.stringify(outcome.payload, null, 1) + suffix);
+    },
+  );
+
+  server.registerTool(
+    "search_company",
+    {
+      description:
+        "Найти российскую компанию или ИП по названию: кандидаты с ИНН из реестра МСП ФНС и локального пула Сверки. Расходует квоту как одна проверка (при успехе). Выбранный ИНН проверяется инструментом check_company.",
+      inputSchema: z.object({
+        name: z.string().min(2).max(120).describe("Название компании или ИП (можно без кавычек и орг-формы)"),
+      }),
+    },
+    async ({ name }) => {
+      if (!API_KEY) {
+        return errorText(
+          "Задайте ключ API в переменной окружения SVERKA_API_KEY — бесплатный ключ из личного кабинета https://sverka.store/account",
+        );
+      }
+      let response: Response;
+      try {
+        response = await fetch(`${API_BASE}/api/v1/search?name=${encodeURIComponent(name)}`, {
+          headers: { Authorization: `Bearer ${API_KEY}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(120_000),
+        });
+      } catch (error) {
+        return errorText(`API не ответил: ${error instanceof Error ? error.message : "сетевая ошибка"}`);
+      }
+      const payload = (await response.json().catch(() => null)) as
+        | { query?: string; results?: Array<{ inn: string; name: string | null; category: string | null; isActive: boolean | null; okvedCode: string | null }>; error?: string }
+        | null;
+      if (!payload) {
+        return errorText(`API вернул не-JSON ответ (HTTP ${response.status}).`);
+      }
+      if (!response.ok) {
+        return errorText(payload.error ?? `API ответил HTTP ${response.status}.`);
+      }
+      const results = payload.results ?? [];
+      if (results.length === 0) {
+        return textContent(
+          `По запросу «${name}» кандидатов не найдено. Реестр МСП не содержит полный перечень всех организаций; проверка по точному ИНН работает независимо от поиска.`,
+        );
+      }
+      const lines = [`Найдено кандидатов: ${results.length} (поиск: реестр МСП ФНС + пул Сверки).`, ""];
+      for (const hit of results) {
+        const flags: string[] = [];
+        if (hit.category) flags.push(hit.category);
+        if (hit.isActive === false) flags.push("исключена из реестра МСП");
+        if (hit.okvedCode) flags.push(`ОКВЭД ${hit.okvedCode}`);
+        lines.push(`- ${hit.inn} — ${hit.name ?? "название не указано"}${flags.length > 0 ? ` (${flags.join(", ")})` : ""}`);
+      }
+      lines.push("", "Проверка кандидата — инструментом check_company по ИНН. Веб-поиск с фильтрами: https://sverka.store/search?q=" + encodeURIComponent(payload.query ?? name));
+      return textContent(lines.join("\n"));
     },
   );
 

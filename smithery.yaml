@@ -16,7 +16,7 @@ startCommand:
       sverkaApiKey:
         type: string
         title: API-ключ Сверки
-        description: Бесплатный ключ из личного кабинета https://sverka.store/account (100 проверок в сутки).
+        description: Ключ из личного кабинета https://sverka.store/account (лимиты — по тарифу аккаунта).
     required:
       - sverkaApiKey
   commandFunction:

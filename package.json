@@ -1,6 +1,6 @@
 {
   "name": "sverka-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP-сервер Сверки: поиск компаний по названию и проверка по ИНН из открытых реестров (обёртка публичного API sverka.store)",
   "type": "module",
   "bin": {

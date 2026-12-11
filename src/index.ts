@@ -12,6 +12,7 @@ import { z } from "zod";
 // товарные знаки, Федресурс.
 
 import { ReportCache, truncateSourcePayload } from "./util.js";
+import { createNicheTools } from "./tools.js";
 
 const API_BASE = (process.env.SVERKA_API_BASE ?? "https://sverka.store").replace(/\/$/, "");
 const API_KEY = process.env.SVERKA_API_KEY?.trim() ?? "";
@@ -238,6 +239,75 @@ function createServer(): McpServer {
       lines.push("", "Проверка кандидата — инструментом check_company по ИНН. Веб-поиск с фильтрами: https://sverka.store/search?q=" + encodeURIComponent(payload.query ?? name));
       return textContent(lines.join("\n"));
     },
+  );
+
+  // Инструменты нишевой аналитики и действий по компании (SV-137): та же
+  // обёртка публичного API, ключ и квота тарифа — как у check_company.
+  const nicheTools = createNicheTools({ apiBase: API_BASE, apiKey: API_KEY });
+
+  server.registerTool(
+    "niche_stats",
+    {
+      description:
+        "Нишевая аналитика реестра МСП по ОКВЭД (и региону): сколько активных компаний и ИП, разбивка по категориям МСП и госконтракты 44/223-ФЗ в деньгах. Данные — готовый ночной срез; history: true возвращает динамику по месяцам.",
+      inputSchema: z.object({
+        okved: z
+          .string()
+          .regex(/^\d{2}(\.\d{2})?$/, "Код ОКВЭД — XX.YY или XX, например 46.70 или 46")
+          .describe("Код ОКВЭД ниши (XX.YY или XX)"),
+        region: z
+          .string()
+          .min(2)
+          .max(120)
+          .optional()
+          .describe("Регион: имя или slug (например, «Москва», «moskovskaya-oblast»); без него — вся страна"),
+        history: z
+          .boolean()
+          .optional()
+          .describe("Вернуть также динамику ниши по месяцам, если история уже накоплена"),
+      }),
+    },
+    async ({ okved, region, history }) => nicheTools.nicheStats({ okved, region, history }),
+  );
+
+  server.registerTool(
+    "request_official_extract",
+    {
+      description:
+        "Запросить официальную выписку ЕГРЮЛ/ЕГРИП с подписью ФНС по ИНН: ИНН встаёт в ночную очередь выгрузки (готовность обычно на следующую ночь). Статус — инструментом get_official_extract_status; забрать файл можно на карточке компании sverka.store, войдя в аккаунт с ключом.",
+      inputSchema: z.object({
+        inn: z
+          .string()
+          .regex(/^\d{10,12}$/, "ИНН — 10 цифр (юрлицо) или 12 цифр (ИП)")
+          .describe("ИНН организации (10 цифр) или ИП (12 цифр)"),
+      }),
+    },
+    async ({ inn }) => nicheTools.requestOfficialExtract({ inn }),
+  );
+
+  server.registerTool(
+    "get_official_extract_status",
+    {
+      description:
+        "Статус официальной выписки ЕГРЮЛ/ЕГРИП по ИНН: файл готов (дата среза) / стоит в ночной очереди / ночная выгрузка не удалась (честная причина) / не запрашивали.",
+      inputSchema: z.object({
+        inn: z.string().regex(/^\d{10,12}$/).describe("ИНН организации или ИП"),
+      }),
+    },
+    async ({ inn }) => nicheTools.getOfficialExtractStatus({ inn }),
+  );
+
+  server.registerTool(
+    "watch_company",
+    {
+      description:
+        "Отслеживание контрагента по ИНН: add — добавить в мониторинг (ночной дифф по ЕГРЮЛ, учредителям, ФССП, ЕРКНМ, арбитражу, РНП, ЕИС и санкционным спискам), remove — убрать, status — проверить. Добавление доступно на тарифах Pro и Business.",
+      inputSchema: z.object({
+        inn: z.string().regex(/^\d{10,12}$/).describe("ИНН организации или ИП"),
+        action: z.enum(["add", "remove", "status"]).describe("Что сделать с ИНН в отслеживании"),
+      }),
+    },
+    async ({ inn, action }) => nicheTools.watchCompany({ inn, action }),
   );
 
   return server;

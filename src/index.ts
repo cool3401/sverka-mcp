@@ -35,6 +35,7 @@ const SOURCE_KEYS = [
   "eis",
   "egrul",
   "licenses",
+  "fedresurs",
   "pbRelations",
 ] as const;
 

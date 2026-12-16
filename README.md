@@ -89,3 +89,9 @@ node build/index.js   # stdio; логи — только в stderr
 владельца в README-MCP-SUBMIT.md в корне репозитория; конфигурация Smithery
 в smithery.yaml рядом (актуальный путь публикации Smithery для stdio —
 MCPB-бандл, см. тот же чек-лист).
+
+## Glama listing
+
+Сервер в каталоге Glama: https://glama.ai/mcp/servers/cool3401/sverka-mcp —
+посмотреть инструменты, качество (quality score) и протестировать онлайн
+через MCP Inspector: https://glama.ai/mcp/inspector

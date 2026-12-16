@@ -52,7 +52,7 @@ interface ApiSourceResult {
 interface ApiReport {
   inn: string;
   checkedAt: string;
-  verdict: { level: string; label: string; summary: string; riskLevelText: string };
+  verdict: { level: string; label: string; summary: string; riskLevelText: string; advice: string };
   sources: Record<string, ApiSourceResult>;
 }
 
@@ -121,6 +121,8 @@ function formatReport(report: ApiReport): string {
     `Проверено: ${report.checkedAt}`,
     "",
     report.verdict.summary,
+    "",
+    `Совет Сверки: ${report.verdict.advice}`,
     "",
     "Источники:",
   ];

@@ -7,12 +7,12 @@
     "url": "https://github.com/cool3401/sverka-mcp",
     "source": "github"
   },
-  "version": "0.4.0",
+  "version": "0.4.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/cool3401/sverka-mcp/releases/download/v0.4.0/sverka-mcp.mcpb",
-      "fileSha256": "6dcc539498a9deacf56a50b38694f8ccee58989a5c78f5a285a2262e04ead0f5",
+      "identifier": "https://github.com/cool3401/sverka-mcp/releases/download/v0.4.1/sverka-mcp.mcpb",
+      "fileSha256": "14db17024fbd7043ed338238f22c704258b6bd8e9219d9c1956e49decc7b41c5",
       "transport": {
         "type": "stdio"
       }
